@@ -1,0 +1,4 @@
+pyspark==4.2.0
+pandas>=2.2,<4
+pyarrow>=18.0
+pytest>=8.0
