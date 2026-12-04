@@ -3,18 +3,22 @@
 Pipeline de données en architecture **médaillon** (Bronze → Silver → Gold) sur le dataset
 public brésilien **Olist**, avec qualité, monitoring, tests et CI.
 
+**📊 Synthèse visuelle du projet :** [avotrajoda.github.io/DATAOps-Architecture-Medaillon-ecommerce](https://avotrajoda.github.io/DATAOps-Architecture-Medaillon-ecommerce/)
+
 ## Architecture
 
-data/raw/.csv  →  Bronze (Parquet brut + métadonnées)
+```text
+data/raw/*.csv  →  Bronze (Parquet brut + métadonnées)
 →  Silver (nettoyage, typage, quarantaine)
 →  Gold   (modèle en étoile + features ML)
-→  reports/kpis/.csv
+→  reports/kpis/*.csv
 pipelines/     common.py, bronze.py, silver.py, gold.py, kpis.py
 quality/       validation.py (contrôles qualité)
 monitoring/    metrics.py (volumes, nulls, fraîcheur, taille)
 tests/         tests pytest unitaires + intégration
 reports/       rapports générés (qualité, monitoring, KPIs)
 tools/hadoop/  winutils.exe + hadoop.dll (Windows uniquement)
+```
 
 ## Prérequis
 
@@ -73,5 +77,7 @@ Les tests d'intégration sont ignorés quand les données ne sont pas présentes
 ## Synthèse
 
 Une page HTML autonome résume le projet (architecture, volumes, qualité,
-monitoring, tests, KPIs) : [`docs/index.html`](docs/index.html).
+monitoring, tests, KPIs) : **[https://avotrajoda.github.io/DATAOps-Architecture-Medaillon-ecommerce/](https://avotrajoda.github.io/DATAOps-Architecture-Medaillon-ecommerce/)**
+
+La source de la page est dans [`docs/index.html`](docs/index.html) ; GitHub Pages la publie automatiquement à chaque `push` sur `main`.
 
