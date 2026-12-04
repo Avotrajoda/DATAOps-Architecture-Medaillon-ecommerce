@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ecommerce DataOps — Pipeline médaillon Olist (Spark)</title>
+<meta name="description" content="Pipeline de données médaillon Bronze → Silver → Gold sur le dataset Olist : qualité, monitoring, tests et CI.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel-2:#1c2330; --border:#30363d;
+    --text:#e6edf3; --muted:#9da7b3; --accent:#58a6ff; --accent-2:#3fb950;
+    --warn:#d29922; --danger:#f85149;
+    --bronze:#c98a4b; --silver:#adbac7; --gold:#e3b341;
+    --code-bg:#0b0f14; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+    line-height:1.65;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre{font-family:"Cascadia Code","Fira Code",Consolas,monospace}
+  code{font-size:.9em;background:#1f2630;border:1px solid var(--border);border-radius:6px;padding:.1em .35em}
+  pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;overflow:auto;font-size:.86rem;line-height:1.55}
+  pre code{background:none;border:0;padding:0}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+
+  /* ---------- Hero ---------- */
+  header.hero{
+    border-bottom:1px solid var(--border);
+    background:
+      radial-gradient(900px 320px at 18% -10%, rgba(88,166,255,.16), transparent 65%),
+      radial-gradient(700px 300px at 88% -20%, rgba(227,179,65,.13), transparent 60%),
+      #0f1520;
+    padding:56px 0 44px;
+  }
+  .eyebrow{display:inline-block;font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:4px 12px;margin-bottom:18px}
+  h1{margin:0 0 12px;font-size:clamp(1.75rem,4vw,2.7rem);line-height:1.15;letter-spacing:-.02em}
+  h1 .grad{background:linear-gradient(90deg,var(--bronze),var(--silver) 45%,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{color:var(--muted);max-width:760px;font-size:1.02rem;margin:0 0 24px}
+  .badges{display:flex;flex-wrap:wrap;gap:8px}
+  .badge{font-size:.78rem;border:1px solid var(--border);background:var(--panel);border-radius:999px;padding:4px 11px;color:#c9d1d9}
+  .badge b{font-weight:600}
+  .badge.ok{border-color:rgba(63,185,80,.45);color:#7ee787;background:rgba(63,185,80,.08)}
+  .badge.blue{border-color:rgba(88,166,255,.45);color:#a5d6ff;background:rgba(88,166,255,.08)}
+  .badge.gold{border-color:rgba(227,179,65,.45);color:#f2cc60;background:rgba(227,179,65,.08)}
+
+  /* ---------- Layout ---------- */
+  main{padding:44px 0 20px}
+  section{margin:0 0 52px;scroll-margin-top:20px}
+  h2{font-size:1.35rem;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+  h2 .num{font-size:.72rem;color:var(--accent);border:1px solid rgba(88,166,255,.4);border-radius:6px;padding:1px 7px;font-weight:600;letter-spacing:.06em}
+  .sec-sub{color:var(--muted);margin:0 0 20px;font-size:.95rem}
+  h3{font-size:1rem;margin:24px 0 10px}
+
+  /* ---------- Cards ---------- */
+  .grid{display:grid;gap:14px}
+  .cards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px}
+  .card .k{font-size:1.72rem;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+  .card .l{color:var(--muted);font-size:.82rem;margin-top:4px}
+  .card .hint{font-size:.74rem;color:#7d8794;margin-top:2px}
+  .card.ok{border-color:rgba(63,185,80,.35);background:linear-gradient(180deg,rgba(63,185,80,.07),var(--panel))}
+  .card.bronze{border-color:rgba(201,138,75,.35)}
+  .card.silver{border-color:rgba(173,186,199,.3)}
+  .card.gold{border-color:rgba(227,179,65,.35)}
+  .c-bronze{color:var(--bronze)} .c-silver{color:var(--silver)} .c-gold{color:var(--gold)}
+  .c-ok{color:var(--accent-2)} .c-blue{color:var(--accent)} .c-muted{color:var(--muted)}
+
+  /* ---------- Architecture ---------- */
+  .layers{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .layer{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:18px;position:relative;overflow:hidden}
+  .layer::before{content:"";position:absolute;inset:0 0 auto 0;height:3px}
+  .layer.b::before{background:var(--bronze)} .layer.s::before{background:var(--silver)} .layer.g::before{background:var(--gold)}
+  .layer h4{margin:4px 0 2px;font-size:1.02rem}
+  .layer .tag{font-size:.74rem;text-transform:uppercase;letter-spacing:.1em}
+  .layer ul{margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:.88rem}
+  .layer li{margin:3px 0}
+  .arrow{align-self:center;justify-self:center;color:var(--muted);font-size:1.4rem}
+
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;font-size:.82rem;color:var(--muted)}
+  .flow .node{border:1px solid var(--border);background:var(--panel-2);border-radius:8px;padding:6px 11px;color:var(--text);white-space:nowrap}
+  .flow .sep{color:#55606b}
+
+  /* ---------- Tables ---------- */
+  .tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius)}
+  table{border-collapse:collapse;width:100%;font-size:.88rem}
+  th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+  th{background:var(--panel-2);color:var(--muted);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:rgba(88,166,255,.05)}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{font-size:.72rem;border-radius:999px;padding:2px 9px;border:1px solid}
+  .pill.b{color:var(--bronze);border-color:rgba(201,138,75,.45);background:rgba(201,138,75,.08)}
+  .pill.s{color:var(--silver);border-color:rgba(173,186,199,.35);background:rgba(173,186,199,.08)}
+  .pill.g{color:var(--gold);border-color:rgba(227,179,65,.45);background:rgba(227,179,65,.08)}
+  .pill.ok{color:#7ee787;border-color:rgba(63,185,80,.45);background:rgba(63,185,80,.08)}
+
+  /* ---------- Bars ---------- */
+  .bars{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+  .bar-row{display:grid;grid-template-columns:158px 1fr 92px;gap:10px;align-items:center;font-size:.83rem}
+  .bar-row .name{color:#c9d1d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar-track{background:#10151d;border:1px solid var(--border);border-radius:6px;height:12px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,rgba(88,166,255,.55),var(--accent))}
+  .bar-fill.gold{background:linear-gradient(90deg,rgba(227,179,65,.5),var(--gold))}
+  .bar-fill.green{background:linear-gradient(90deg,rgba(63,185,80,.5),var(--accent-2))}
+  .bar-row .val{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* ---------- Monthly chart ---------- */
+  .chart{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:18px 18px 12px;margin-top:14px}
+  .chart .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+  .chart .head b{font-size:.95rem}
+  .chart .head span{color:var(--muted);font-size:.8rem}
+  .months{display:flex;align-items:flex-end;gap:5px;height:170px;padding-top:8px;border-bottom:1px solid var(--border)}
+  .m{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:0}
+  .m .col{background:linear-gradient(180deg,var(--accent),rgba(88,166,255,.25));border-radius:4px 4px 0 0;min-height:3px;transition:filter .15s}
+  .m:hover .col{filter:brightness(1.25)}
+  .m.peak .col{background:linear-gradient(180deg,var(--gold),rgba(227,179,65,.25))}
+  .month-labels{display:flex;gap:5px;margin-top:6px}
+  .month-labels span{flex:1;text-align:center;font-size:.62rem;color:#6e7885;writing-mode:vertical-rl;transform:rotate(180deg);height:34px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:.78rem;margin-top:10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+
+  /* ---------- Misc ---------- */
+  .two{grid-template-columns:1fr 1fr}
+  @media(max-width:760px){.two{grid-template-columns:1fr}.bar-row{grid-template-columns:110px 1fr 80px}}
+  .note{border-left:3px solid var(--accent);background:rgba(88,166,255,.06);border-radius:0 8px 8px 0;padding:12px 16px;color:#c9d1d9;font-size:.88rem;margin-top:14px}
+  .note.warn{border-color:var(--warn);background:rgba(210,153,34,.07)}
+  .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .check{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:11px 14px;font-size:.83rem}
+  .check b{display:block;font-size:1.15rem;color:var(--text)}
+  .check span{color:var(--muted)}
+  ul.clean{margin:10px 0 0;padding-left:0;list-style:none;font-size:.9rem}
+  ul.clean li{padding:6px 0 6px 24px;position:relative;color:#c9d1d9;border-bottom:1px dashed rgba(48,54,61,.7)}
+  ul.clean li:last-child{border-bottom:0}
+  ul.clean li::before{content:"✓";position:absolute;left:2px;color:var(--accent-2);font-weight:700}
+  .kpi-head{display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+  .meta{color:var(--muted);font-size:.8rem}
+  footer{border-top:1px solid var(--border);padding:28px 0 46px;color:var(--muted);font-size:.84rem}
+  .footer-links{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px}
+  .top{position:fixed;right:22px;bottom:22px;background:var(--panel);border:1px solid var(--border);border-radius:50%;width:42px;height:42px;display:grid;place-items:center;color:var(--text);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  @media print{body{background:#fff;color:#111}.top{display:none}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Projet DataOps · Architecture médaillon</span>
+    <h1>Ecommerce DataOps<br><span class="grad">Pipeline Olist — Bronze → Silver → Gold</span></h1>
+    <p class="lead">
+      Pipeline de données complet sur le dataset public brésilien <strong>Olist</strong> (99 441 commandes, 2016‑2018) :
+      ingestion Parquet, nettoyage avec quarantaine, modèle en étoile, 6 KPIs métier, contrôles qualité,
+      monitoring des volumes, tests automatisés et intégration continue.
+    </p>
+    <div class="badges">
+      <span class="badge"><b>Python</b> 3.12</span>
+      <span class="badge"><b>PySpark</b> 4.2</span>
+      <span class="badge"><b>Parquet</b> colonnaire</span>
+      <span class="badge"><b>pytest</b> 15 tests</span>
+      <span class="badge ok">● CI verte · 1 min 02</span>
+      <span class="badge blue">42/42 contrôles qualité</span>
+      <span class="badge gold">27 tables suivies</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- 1. Chiffres clés -->
+  <section id="chiffres">
+    <h2><span class="num">01</span> Chiffres clés du run de référence</h2>
+    <p class="sec-sub">Instantané des rapports générés dans <code>reports/</code> (exclus du dépôt car rejouables).</p>
+    <div class="grid cards">
+      <div class="card bronze"><div class="k c-bronze">1 550 922</div><div class="l">lignes Bronze</div><div class="hint">9 tables · CSV → Parquet</div></div>
+      <div class="card silver"><div class="k c-silver">568 955</div><div class="l">lignes Silver</div><div class="hint">9 tables nettoyées</div></div>
+      <div class="card gold"><div class="k c-gold">644 086</div><div class="l">lignes Gold</div><div class="hint">4 dims · 4 facts · features</div></div>
+      <div class="card ok"><div class="k c-ok">42/42</div><div class="l">contrôles qualité</div><div class="hint">0 échec critique</div></div>
+      <div class="card ok"><div class="k c-ok">27</div><div class="l">tables monitorées</div><div class="hint">0 clé nulle · 0 warning</div></div>
+      <div class="card"><div class="k c-blue">15</div><div class="l">tests pytest</div><div class="hint">local + CI Ubuntu</div></div>
+    </div>
+  </section>
+
+  <!-- 2. Architecture -->
+  <section id="architecture">
+    <h2><span class="num">02</span> Architecture médaillon</h2>
+    <p class="sec-sub">Chaque couche est un jeu de fichiers Parquet versionnable, reconstruisible depuis la source.</p>
+    <div class="grid layers">
+      <div class="layer b">
+        <div class="tag c-bronze">Bronze</div>
+        <h4>Ingestion brute</h4>
+        <ul>
+          <li>9 CSV sources → Parquet</li>
+          <li>Métadonnées d'ingestion : source, horodatage</li>
+          <li>Aucune transformation métier</li>
+          <li>1 550 922 lignes</li>
+        </ul>
+      </div>
+      <div class="arrow">→</div>
+      <div class="layer s">
+        <div class="tag c-silver">Silver</div>
+        <h4>Nettoyage &amp; conformité</h4>
+        <ul>
+          <li>Typage, dédoublonnage des clés</li>
+          <li>Géolocalisation filtrée sur le Brésil</li>
+          <li>Commandes enrichies (dates, statuts)</li>
+          <li>Quarantaine des avis invalides</li>
+          <li>568 955 lignes</li>
+        </ul>
+      </div>
+      <div class="arrow">→</div>
+      <div class="layer g">
+        <div class="tag c-gold">Gold</div>
+        <h4>Modèle analytique</h4>
+        <ul>
+          <li>Dimensions : clients, produits, vendeurs, dates</li>
+          <li>Faits : commandes, articles, paiements, avis</li>
+          <li>Features client pour le ML</li>
+          <li>644 086 lignes</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="flow">
+      <span class="node">data/raw/*.csv</span><span class="sep">→</span>
+      <span class="node">bronze/ (Parquet)</span><span class="sep">→</span>
+      <span class="node">silver/ (nettoyé)</span><span class="sep">→</span>
+      <span class="node">gold/ (étoile)</span><span class="sep">→</span>
+      <span class="node">reports/kpis/*.csv</span>
+    </div>
+    <div class="flow">
+      <span class="node">quality.validation → reports/quality_report.json</span>
+      <span class="sep">·</span>
+      <span class="node">monitoring.metrics → reports/monitoring_metrics.{json,csv}</span>
+    </div>
+  </section>
+
+  <!-- 3. Volumes -->
+  <section id="volumes">
+    <h2><span class="num">03</span> Volumes par couche</h2>
+    <p class="sec-sub">Mesurés par <code>monitoring.metrics.py</code> — 27 tables, 2 763 963 lignes au total.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Couche</th><th class="n">Tables</th><th class="n">Lignes</th><th>Tables principales</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill b">Bronze</span></td><td class="n">9</td><td class="n">1 550 922</td><td>geolocation 1 000 163 · order_items 112 650 · payments 103 886</td></tr>
+          <tr><td><span class="pill s">Silver</span></td><td class="n">9</td><td class="n">568 955</td><td>order_items 112 650 · payments 103 886 · reviews 98 410</td></tr>
+          <tr><td><span class="pill g">Gold</span></td><td class="n">9</td><td class="n">644 086</td><td>fact_order_items 112 650 · fact_orders 99 441 · features 96 096</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. Qualité -->
+  <section id="qualite">
+    <h2><span class="num">04</span> Qualité des données</h2>
+    <p class="sec-sub"><code>quality/validation.py</code> — build bloquant (code 1) si un contrôle critique échoue.</p>
+    <div class="checks">
+      <div class="check"><b class="c-ok">42 / 42</b><span>contrôles réussis</span></div>
+      <div class="check"><b>0</b><span>échec critique</span></div>
+      <div class="check"><b>0</b><span>warning</span></div>
+      <div class="check"><b>7</b><span>types de contrôles</span></div>
+    </div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card">
+        <h3 style="margin-top:0">Répartition des contrôles</h3>
+        <div class="bars">
+          <div class="bar-row"><span class="name">not_null</span><span class="bar-track"><span class="bar-fill" style="width:100%"></span></span><span class="val">16</span></div>
+          <div class="bar-row"><span class="name">unique</span><span class="bar-track"><span class="bar-fill" style="width:62.5%"></span></span><span class="val">10</span></div>
+          <div class="bar-row"><span class="name">clés étrangères</span><span class="bar-track"><span class="bar-fill" style="width:37.5%"></span></span><span class="val">6</span></div>
+          <div class="bar-row"><span class="name">range</span><span class="bar-track"><span class="bar-fill" style="width:31.2%"></span></span><span class="val">5</span></div>
+          <div class="bar-row"><span class="name">min_rows</span><span class="bar-track"><span class="bar-fill" style="width:18.7%"></span></span><span class="val">3</span></div>
+          <div class="bar-row"><span class="name">accepted_values</span><span class="bar-track"><span class="bar-fill gold" style="width:6.2%"></span></span><span class="val">1</span></div>
+          <div class="bar-row"><span class="name">fraîcheur</span><span class="bar-track"><span class="bar-fill gold" style="width:6.2%"></span></span><span class="val">1</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Tables couvertes</h3>
+        <ul class="clean">
+          <li><b>Silver</b> : orders, order_items, customers, reviews, payments, products, sellers, geolocation</li>
+          <li><b>Gold</b> : dim_customers, fact_orders, fact_order_items</li>
+          <li>Sévérités <code>critical</code> et <code>warning</code></li>
+          <li>Rapport détaillé : <code>reports/quality_report.json</code></li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">Le contrôle de fraîcheur vérifie que la dernière commande est postérieure au <code>2018‑01‑01</code> ; les clés null et les doublons sont testés sur chaque table de faits.</div>
+  </section>
+
+  <!-- 5. Monitoring -->
+  <section id="monitoring">
+    <h2><span class="num">05</span> Monitoring</h2>
+    <p class="sec-sub"><code>monitoring/metrics.py</code> — volumes, nulls, fraîcheur, taille disque et variation par rapport au run précédent.</p>
+    <div class="grid cards">
+      <div class="card"><div class="k">27</div><div class="l">tables suivies</div><div class="hint">bronze + silver + gold</div></div>
+      <div class="card"><div class="k">2 763 963</div><div class="l">lignes au total</div><div class="hint">toutes couches</div></div>
+      <div class="card ok"><div class="k c-ok">0</div><div class="l">clé nulle</div><div class="hint">intégrité référentielle</div></div>
+      <div class="card ok"><div class="k c-ok">0</div><div class="l">warning</div><div class="hint">seuil de variation 5 %</div></div>
+    </div>
+    <div class="note warn">Une variation de volume supérieure à <strong>5 %</strong> entre deux exécutions passe la table en statut <code>WARN</code> — utile pour détecter une régression d'ingestion sans bloquer le pipeline.</div>
+  </section>
+
+  <!-- 6. Tests & CI -->
+  <section id="tests">
+    <h2><span class="num">06</span> Tests &amp; intégration continue</h2>
+    <p class="sec-sub">15 tests pytest, exécutés en local sous Windows puis dans la CI GitHub sous Ubuntu.</p>
+    <div class="grid two">
+      <div class="card">
+        <h3 style="margin-top:0">Couverture</h3>
+        <ul class="clean">
+          <li><b>Unitaires</b> — helpers de chemins, configuration, fonctions qualité</li>
+          <li><b>Intégration</b> — comptages Bronze / Silver / Gold, unicité des avis, exports KPI</li>
+          <li>Les tests d'intégration sont <b>ignorés</b> si les données ne sont pas présentes</li>
+          <li>Résultat : <b>15 passed</b></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Workflow GitHub Actions</h3>
+        <ul class="clean">
+          <li>Checkout du dépôt</li>
+          <li>Python 3.12 + cache pip</li>
+          <li>Java 17 (Temurin)</li>
+          <li>Installation de <code>requirements.txt</code></li>
+          <li>Smoke test d'import des modules</li>
+          <li><code>python -m pytest -v</code></li>
+        </ul>
+        <p class="meta" style="margin:12px 0 0">Run #1 : <b class="c-ok">Success</b> · 1 min 02 s</p>
+      </div>
+    </div>
+    <div class="tablewrap" style="margin-top:16px">
+      <table>
+        <thead><tr><th>Fichier</th><th class="n">Tests</th><th>Objet</th></tr></thead>
+        <tbody>
+          <tr><td><code>tests/test_common.py</code></td><td class="n">2</td><td>mapping des tables, chemins</td></tr>
+          <tr><td><code>tests/test_quality.py</code></td><td class="n">6</td><td>not_null, unique, range, accepted_values, min_rows, rapport</td></tr>
+          <tr><td><code>tests/test_bronze.py</code></td><td class="n">2</td><td>comptages, colonnes de métadonnées</td></tr>
+          <tr><td><code>tests/test_silver.py</code></td><td class="n">3</td><td>comptages, enrichment, unicité des avis</td></tr>
+          <tr><td><code>tests/test_gold.py</code></td><td class="n">2</td><td>comptages, exports KPI</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 7. KPIs -->
+  <section id="kpis">
+    <h2><span class="num">07</span> KPIs métier</h2>
+    <p class="sec-sub">6 exports CSV dans <code>reports/kpis/</code>, calculés sur les tables Gold.</p>
+
+    <div class="chart">
+      <div class="head">
+        <b>Chiffre d'affaires mensuel</b>
+        <span>2017‑01 → 2018‑08 · somme des articles payés</span>
+      </div>
+      <div class="months">
+        <div class="m" title="2017-01 : 137 188"><div class="col" style="height:11.6%"></div></div>
+        <div class="m" title="2017-02 : 286 281"><div class="col" style="height:24.3%"></div></div>
+        <div class="m" title="2017-03 : 432 049"><div class="col" style="height:36.6%"></div></div>
+        <div class="m" title="2017-04 : 412 422"><div class="col" style="height:35.0%"></div></div>
+        <div class="m" title="2017-05 : 586 191"><div class="col" style="height:49.7%"></div></div>
+        <div class="m" title="2017-06 : 502 963"><div class="col" style="height:42.7%"></div></div>
+        <div class="m" title="2017-07 : 584 972"><div class="col" style="height:49.6%"></div></div>
+        <div class="m" title="2017-08 : 668 205"><div class="col" style="height:56.7%"></div></div>
+        <div class="m" title="2017-09 : 720 399"><div class="col" style="height:61.1%"></div></div>
+        <div class="m" title="2017-10 : 769 312"><div class="col" style="height:65.2%"></div></div>
+        <div class="m peak" title="2017-11 : 1 179 144 (Black Friday)"><div class="col" style="height:100%"></div></div>
+        <div class="m" title="2017-12 : 863 547"><div class="col" style="height:73.2%"></div></div>
+        <div class="m" title="2018-01 : 1 107 302"><div class="col" style="height:93.9%"></div></div>
+        <div class="m" title="2018-02 : 986 909"><div class="col" style="height:83.7%"></div></div>
+        <div class="m" title="2018-03 : 1 155 127"><div class="col" style="height:98.0%"></div></div>
+        <div class="m" title="2018-04 : 1 159 698"><div class="col" style="height:98.4%"></div></div>
+        <div class="m" title="2018-05 : 1 149 782"><div class="col" style="height:97.5%"></div></div>
+        <div class="m" title="2018-06 : 1 022 677"><div class="col" style="height:86.7%"></div></div>
+        <div class="m" title="2018-07 : 1 058 728"><div class="col" style="height:89.8%"></div></div>
+        <div class="m" title="2018-08 : 1 003 308"><div class="col" style="height:85.1%"></div></div>
+      </div>
+      <div class="month-labels">
+        <span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span><span>09</span><span>10</span><span>11</span><span>12</span>
+        <span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>2017 (7,14 M R$)</span>
+        <span><i style="background:var(--accent)"></i>2018 (8,64 M R$)</span>
+        <span><i style="background:var(--gold)"></i>Pic : novembre 2017 (Black Friday)</span>
+      </div>
+    </div>
+
+    <div class="grid two" style="margin-top:16px">
+      <div class="card">
+        <h3 style="margin-top:0">Top catégories (CA)</h3>
+        <div class="bars">
+          <div class="bar-row"><span class="name">health_beauty</span><span class="bar-track"><span class="bar-fill gold" style="width:100%"></span></span><span class="val">1,44 M</span></div>
+          <div class="bar-row"><span class="name">watches_gifts</span><span class="bar-track"><span class="bar-fill gold" style="width:90.6%"></span></span><span class="val">1,31 M</span></div>
+          <div class="bar-row"><span class="name">bed_bath_table</span><span class="bar-track"><span class="bar-fill gold" style="width:86.2%"></span></span><span class="val">1,24 M</span></div>
+          <div class="bar-row"><span class="name">sports_leisure</span><span class="bar-track"><span class="bar-fill gold" style="width:80.3%"></span></span><span class="val">1,16 M</span></div>
+          <div class="bar-row"><span class="name">computers_accessories</span><span class="bar-track"><span class="bar-fill gold" style="width:73.5%"></span></span><span class="val">1,06 M</span></div>
+          <div class="bar-row"><span class="name">furniture_decor</span><span class="bar-track"><span class="bar-fill gold" style="width:62.6%"></span></span><span class="val">902 k</span></div>
+          <div class="bar-row"><span class="name">housewares</span><span class="bar-track"><span class="bar-fill gold" style="width:54.0%"></span></span><span class="val">778 k</span></div>
+          <div class="bar-row"><span class="name">cool_stuff</span><span class="bar-track"><span class="bar-fill gold" style="width:49.9%"></span></span><span class="val">719 k</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Moyens de paiement</h3>
+        <div class="bars">
+          <div class="bar-row"><span class="name">credit_card</span><span class="bar-track"><span class="bar-fill" style="width:100%"></span></span><span class="val">76 505</span></div>
+          <div class="bar-row"><span class="name">boleto</span><span class="bar-track"><span class="bar-fill" style="width:25.9%"></span></span><span class="val">19 784</span></div>
+          <div class="bar-row"><span class="name">voucher</span><span class="bar-track"><span class="bar-fill" style="width:5.1%"></span></span><span class="val">3 866</span></div>
+          <div class="bar-row"><span class="name">debit_card</span><span class="bar-track"><span class="bar-fill" style="width:2.0%"></span></span><span class="val">1 528</span></div>
+        </div>
+        <p class="meta" style="margin-top:14px">Montants totaux : 12,54 M R$ par carte de crédit, 2,87 M R$ par boleto.</p>
+      </div>
+    </div>
+
+    <div class="grid two" style="margin-top:16px">
+      <div class="card">
+        <h3 style="margin-top:0">Note moyenne vs retard de livraison</h3>
+        <div class="bars">
+          <div class="bar-row"><span class="name">à l'heure / en avance</span><span class="bar-track"><span class="bar-fill green" style="width:89.2%"></span></span><span class="val">4,29 ★</span></div>
+          <div class="bar-row"><span class="name">retard 1–7 jours</span><span class="bar-track"><span class="bar-fill gold" style="width:56.5%"></span></span><span class="val">2,72 ★</span></div>
+          <div class="bar-row"><span class="name">retard 8 jours et +</span><span class="bar-track"><span class="bar-fill" style="width:35.1%"></span></span><span class="val">1,69 ★</span></div>
+        </div>
+        <p class="meta" style="margin-top:14px">89 245 avis portent sur des commandes à l'heure ; le score chute de 4,29 à 1,69 en cas de retard important.</p>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Délai moyen par état (extrêmes)</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>État</th><th class="n">Commandes</th><th class="n">Délai moyen</th></tr></thead>
+            <tbody>
+              <tr><td>SP (São Paulo)</td><td class="n">40 489</td><td class="n">8,7 j</td></tr>
+              <tr><td>PR</td><td class="n">4 925</td><td class="n">11,9 j</td></tr>
+              <tr><td>MG</td><td class="n">11 356</td><td class="n">12,0 j</td></tr>
+              <tr><td>AM</td><td class="n">145</td><td class="n">26,4 j</td></tr>
+              <tr><td>RR (Roraima)</td><td class="n">41</td><td class="n">29,3 j</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta" style="margin-top:10px">Taux d'annulation global (2017‑01 → 2018‑08) : <b>0,59 %</b> (584 commandes annulées sur 99 096).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Reproduction -->
+  <section id="reproduction">
+    <h2><span class="num">08</span> Reproduire le pipeline</h2>
+    <p class="sec-sub">Prérequis : Python 3.11+, Java 17. Sous Windows, placer <code>winutils.exe</code> et <code>hadoop.dll</code> dans <code>tools/hadoop/bin/</code>.</p>
+<pre><code># 1. Environnement
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+# 2. Placer les 9 CSV Olist dans data/raw/
+
+# 3. Pipeline complet
+python -m pipelines.bronze        # CSV -> Parquet
+python -m pipelines.silver        # nettoyage + typage + quarantaine
+python -m pipelines.gold          # modèle en étoile + features
+python -m pipelines.kpis          # 6 KPIs -> reports/kpis/
+
+# 4. Contrôles
+python -m quality.validation      # 42 contrôles qualité
+python -m monitoring.metrics      # volumes + variations
+python -m pytest                  # 15 tests
+</code></pre>
+    <div class="note">Les dossiers <code>data/bronze</code>, <code>data/silver</code>, <code>data/gold</code>, <code>reports/</code> et <code>venv/</code> sont ignorés par Git : ils sont entièrement rejouables à partir des CSV sources.</div>
+  </section>
+
+  <!-- 9. Structure -->
+  <section id="structure">
+    <h2><span class="num">09</span> Organisation du dépôt</h2>
+<pre><code>ecommerce-dataops/
+├── pipelines/          common.py · bronze.py · silver.py · gold.py · kpis.py
+├── quality/            validation.py (42 contrôles)
+├── monitoring/         metrics.py (volumes, nulls, fraîcheur)
+├── tests/              conftest.py + 5 fichiers de tests
+├── reports/            qualité, monitoring, KPIs (générés, ignorés)
+├── data/               raw → bronze → silver → gold (générés, ignorés)
+├── tools/hadoop/       winutils + hadoop.dll (Windows, ignorés)
+├── .github/workflows/  ci.yml (tests + smoke test)
+├── requirements.txt
+└── README.md
+</code></pre>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-links">
+      <a href="https://github.com/Avotrajoda/DATAOps-Architecture-Medaillon-ecommerce">Dépôt GitHub</a>
+      <a href="https://github.com/Avotrajoda/DATAOps-Architecture-Medaillon-ecommerce/actions">CI · GitHub Actions</a>
+      <a href="https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce">Dataset Olist</a>
+    </div>
+    <div>Pipeline Ecommerce DataOps — PySpark 4.2 · Parquet · pytest · GitHub Actions. Page de synthèse générée depuis les rapports du run de référence du 4 décembre 2026.</div>
+  </div>
+</footer>
+
+<a class="top" href="#" title="Haut de page">↑</a>
+</body>
+</html>
